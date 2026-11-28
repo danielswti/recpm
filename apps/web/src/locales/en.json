@@ -841,6 +841,7 @@
     "subtitle": "Clients, hour balance and portal access.",
     "new": "New client",
     "create": "Create client",
+    "quickCreate": "+ New client",
     "created": "Client {{name}} created.",
     "saved": "Client saved.",
     "deleted": "Client deleted.",

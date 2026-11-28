@@ -22,6 +22,7 @@ import { clientsQuery } from "../../lib/clients";
 import { errorMessage } from "../../lib/errors";
 import { meQuery } from "../../lib/queries";
 import type { Project } from "../../lib/work";
+import { NewClientDialog } from "../new-client-dialog";
 import { useLookups } from "./lookups";
 
 type V = {
@@ -64,6 +65,9 @@ const fromProject = (p?: Project | null): V => ({
   publicSummary: p?.publicSummary ?? "",
 });
 
+/** Valor reservado no select de cliente para abrir o cadastro rápido. */
+const NEW_CLIENT = "__new__";
+
 const cents = (v: string) => (v.trim() ? Math.round(Number(v.replace(",", ".")) * 100) : null);
 
 export function ProjectFormDialog({
@@ -83,6 +87,8 @@ export function ProjectFormDialog({
   const qc = useQueryClient();
   const { data: me } = useQuery(meQuery);
   const seeMoney = !!me?.tenant?.permissions.includes("finance.read");
+  const canCreateClient = !!me?.tenant?.permissions.includes("clients.manage");
+  const [creatingClient, setCreatingClient] = useState(false);
   const lk = useLookups({ projects: false });
   const clients = useQuery({ ...clientsQuery({ status: "active" }), enabled: open });
   const types = useQuery({ ...catalogQuery("project-types"), enabled: open });
@@ -141,207 +147,228 @@ export function ProjectFormDialog({
     setV((s) => ({ ...s, [k]: s[k].includes(id) ? s[k].filter((x) => x !== id) : [...s[k], id] }));
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent closeLabel={t("common.cancel")} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!v.internal && !v.clientId) return setError(t("errors.CLIENT_REQUIRED"));
-            save.mutate();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{project ? t("projects.edit") : t("projects.new")}</DialogTitle>
-          </DialogHeader>
-          <Field id="pf-name" label={t("projects.fields.name")} hint={t("projects.nameHint")}>
-            <Input id="pf-name" required autoFocus maxLength={160} value={v.name} onChange={set("name")} />
-          </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={v.internal}
-              onChange={(e) => setV((s) => ({ ...s, internal: e.target.checked }))}
-            />
-            {t("projects.fields.internal")}
-          </label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {!v.internal && (
-              <Field id="pf-client" label={t("projects.fields.client")}>
-                <Select id="pf-client" required value={v.clientId} onChange={set("clientId")}>
-                  <option value="">{t("common.choose")}</option>
-                  {clients.data?.data.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} · {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-            <Field id="pf-type" label={t("projects.fields.type")}>
-              <Select id="pf-type" value={v.typeId} onChange={set("typeId")}>
-                <option value="">—</option>
-                {types.data?.data
-                  .filter((x) => x.active)
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.label}
-                    </option>
-                  ))}
-              </Select>
+    <>
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent closeLabel={t("common.cancel")} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!v.internal && !v.clientId) return setError(t("errors.CLIENT_REQUIRED"));
+              save.mutate();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{project ? t("projects.edit") : t("projects.new")}</DialogTitle>
+            </DialogHeader>
+            <Field id="pf-name" label={t("projects.fields.name")} hint={t("projects.nameHint")}>
+              <Input id="pf-name" required autoFocus maxLength={160} value={v.name} onChange={set("name")} />
             </Field>
-            <Field id="pf-modality" label={t("projects.fields.modality")}>
-              <Select id="pf-modality" value={v.modality} onChange={set("modality")}>
-                <option value="avulso">{t("projects.modality.avulso")}</option>
-                <option value="mensal">{t("projects.modality.mensal")}</option>
-              </Select>
-            </Field>
-            {v.modality === "mensal" && (
-              <Field id="pf-periodicity" label={t("projects.fields.periodicity")}>
-                <Select id="pf-periodicity" value={v.periodicity || "mensal"} onChange={set("periodicity")}>
-                  <option value="mensal">{t("projects.periodicity.mensal")}</option>
-                  <option value="anual">{t("projects.periodicity.anual")}</option>
-                </Select>
-              </Field>
-            )}
-            <Field id="pf-status" label={t("projects.fields.status")}>
-              <Select id="pf-status" value={v.status} onChange={set("status")}>
-                {PROJECT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`projects.status.${s}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field id="pf-priority" label={t("projects.fields.priority")}>
-              <Select id="pf-priority" value={v.priority} onChange={set("priority")}>
-                {(["baixa", "media", "alta"] as const).map((p) => (
-                  <option key={p} value={p}>
-                    {t(`work.priority.${p}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field id="pf-start" label={t("projects.fields.startDate")}>
-              <Input id="pf-start" type="date" value={v.startDate} onChange={set("startDate")} />
-            </Field>
-            <Field id="pf-deadline" label={t("projects.fields.deliveryDeadline")}>
-              <Input
-                id="pf-deadline"
-                type="date"
-                value={v.deliveryDeadline}
-                onChange={set("deliveryDeadline")}
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={v.internal}
+                onChange={(e) => setV((s) => ({ ...s, internal: e.target.checked }))}
               />
-            </Field>
-            <Field id="pf-client-delivery" label={t("projects.fields.clientDeliveryDate")}>
-              <Input
-                id="pf-client-delivery"
-                type="date"
-                value={v.clientDeliveryDate}
-                onChange={set("clientDeliveryDate")}
-              />
-            </Field>
-            <Field id="pf-manager" label={t("projects.fields.manager")}>
-              <Select id="pf-manager" value={v.managerId} onChange={set("managerId")}>
-                <option value="">—</option>
-                {lk.people
-                  .filter((p) => p.role !== "funcionario" || p.isAccountManager)
-                  .map((p) => (
-                    <option key={p.userId} value={p.userId}>
-                      {p.name}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
-            {seeMoney && (
-              <>
-                <Field id="pf-value" label={t("projects.fields.value")}>
-                  <Input
-                    id="pf-value"
-                    inputMode="decimal"
-                    value={v.value}
-                    onChange={set("value")}
-                    placeholder="0,00"
-                  />
+              {t("projects.fields.internal")}
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {!v.internal && (
+                <Field id="pf-client" label={t("projects.fields.client")}>
+                  <Select
+                    id="pf-client"
+                    required
+                    value={v.clientId}
+                    onChange={(e) =>
+                      e.target.value === NEW_CLIENT ? setCreatingClient(true) : set("clientId")(e)
+                    }
+                  >
+                    <option value="">{t("common.choose")}</option>
+                    {clients.data?.data.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} · {c.name}
+                      </option>
+                    ))}
+                    {canCreateClient && <option value={NEW_CLIENT}>{t("clients.quickCreate")}</option>}
+                  </Select>
                 </Field>
-                {v.modality === "mensal" && (
-                  <Field id="pf-recurring" label={t("projects.fields.recurringValue")}>
+              )}
+              <Field id="pf-type" label={t("projects.fields.type")}>
+                <Select id="pf-type" value={v.typeId} onChange={set("typeId")}>
+                  <option value="">—</option>
+                  {types.data?.data
+                    .filter((x) => x.active)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Field id="pf-modality" label={t("projects.fields.modality")}>
+                <Select id="pf-modality" value={v.modality} onChange={set("modality")}>
+                  <option value="avulso">{t("projects.modality.avulso")}</option>
+                  <option value="mensal">{t("projects.modality.mensal")}</option>
+                </Select>
+              </Field>
+              {v.modality === "mensal" && (
+                <Field id="pf-periodicity" label={t("projects.fields.periodicity")}>
+                  <Select id="pf-periodicity" value={v.periodicity || "mensal"} onChange={set("periodicity")}>
+                    <option value="mensal">{t("projects.periodicity.mensal")}</option>
+                    <option value="anual">{t("projects.periodicity.anual")}</option>
+                  </Select>
+                </Field>
+              )}
+              <Field id="pf-status" label={t("projects.fields.status")}>
+                <Select id="pf-status" value={v.status} onChange={set("status")}>
+                  {PROJECT_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`projects.status.${s}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field id="pf-priority" label={t("projects.fields.priority")}>
+                <Select id="pf-priority" value={v.priority} onChange={set("priority")}>
+                  {(["baixa", "media", "alta"] as const).map((p) => (
+                    <option key={p} value={p}>
+                      {t(`work.priority.${p}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field id="pf-start" label={t("projects.fields.startDate")}>
+                <Input id="pf-start" type="date" value={v.startDate} onChange={set("startDate")} />
+              </Field>
+              <Field id="pf-deadline" label={t("projects.fields.deliveryDeadline")}>
+                <Input
+                  id="pf-deadline"
+                  type="date"
+                  value={v.deliveryDeadline}
+                  onChange={set("deliveryDeadline")}
+                />
+              </Field>
+              <Field id="pf-client-delivery" label={t("projects.fields.clientDeliveryDate")}>
+                <Input
+                  id="pf-client-delivery"
+                  type="date"
+                  value={v.clientDeliveryDate}
+                  onChange={set("clientDeliveryDate")}
+                />
+              </Field>
+              <Field id="pf-manager" label={t("projects.fields.manager")}>
+                <Select id="pf-manager" value={v.managerId} onChange={set("managerId")}>
+                  <option value="">—</option>
+                  {lk.people
+                    .filter((p) => p.role !== "funcionario" || p.isAccountManager)
+                    .map((p) => (
+                      <option key={p.userId} value={p.userId}>
+                        {p.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              {seeMoney && (
+                <>
+                  <Field id="pf-value" label={t("projects.fields.value")}>
                     <Input
-                      id="pf-recurring"
+                      id="pf-value"
                       inputMode="decimal"
-                      value={v.recurringValue}
-                      onChange={set("recurringValue")}
+                      value={v.value}
+                      onChange={set("value")}
                       placeholder="0,00"
                     />
                   </Field>
-                )}
-              </>
-            )}
-          </div>
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">{t("projects.fields.members")}</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {lk.people.map((p) => {
-                const on = v.members.includes(p.userId) || v.managerId === p.userId;
-                return (
-                  <button
-                    key={p.userId}
-                    type="button"
-                    aria-pressed={on}
-                    disabled={v.managerId === p.userId}
-                    onClick={() => toggle("members", p.userId)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs",
-                      on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
+                  {v.modality === "mensal" && (
+                    <Field id="pf-recurring" label={t("projects.fields.recurringValue")}>
+                      <Input
+                        id="pf-recurring"
+                        inputMode="decimal"
+                        value={v.recurringValue}
+                        onChange={set("recurringValue")}
+                        placeholder="0,00"
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
             </div>
-          </fieldset>
-          {!!tags.data?.data.length && (
             <fieldset className="grid gap-2">
-              <legend className="mb-1 text-sm font-medium">{t("projects.fields.tags")}</legend>
+              <legend className="mb-1 text-sm font-medium">{t("projects.fields.members")}</legend>
               <div className="flex flex-wrap gap-1.5">
-                {tags.data.data
-                  .filter((x) => x.active)
-                  .map((g) => {
-                    const on = v.tagIds.includes(g.id);
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => toggle("tagIds", g.id)}
-                        className={cn(
-                          "rounded-full border px-2.5 py-1 text-xs",
-                          on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground",
-                        )}
-                      >
-                        {g.label}
-                      </button>
-                    );
-                  })}
+                {lk.people.map((p) => {
+                  const on = v.members.includes(p.userId) || v.managerId === p.userId;
+                  return (
+                    <button
+                      key={p.userId}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={v.managerId === p.userId}
+                      onClick={() => toggle("members", p.userId)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs",
+                        on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground",
+                      )}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
               </div>
             </fieldset>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" disabled={save.isPending}>
-              {project ? t("common.save") : t("projects.create")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {!!tags.data?.data.length && (
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 text-sm font-medium">{t("projects.fields.tags")}</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.data.data
+                    .filter((x) => x.active)
+                    .map((g) => {
+                      const on = v.tagIds.includes(g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggle("tagIds", g.id)}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-xs",
+                            on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground",
+                          )}
+                        >
+                          {g.label}
+                        </button>
+                      );
+                    })}
+                </div>
+              </fieldset>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={save.isPending}>
+                {project ? t("common.save") : t("projects.create")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {/* Fora do <form> do projeto: o submit do cliente não pode subir para ele pela árvore do React. */}
+      {open && creatingClient && (
+        <NewClientDialog
+          onClose={() => setCreatingClient(false)}
+          onCreated={(c) => {
+            setV((s) => ({ ...s, clientId: c.id }));
+            setError(null);
+            setCreatingClient(false);
+          }}
+        />
+      )}
+    </>
   );
 }
