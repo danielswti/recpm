@@ -841,6 +841,7 @@
     "subtitle": "Cadastro dos clientes, saldo de horas e acesso ao portal.",
     "new": "Novo cliente",
     "create": "Criar cliente",
+    "quickCreate": "+ Novo cliente",
     "created": "Cliente {{name}} criado.",
     "saved": "Cliente salvo.",
     "deleted": "Cliente apagado.",

@@ -1,26 +1,12 @@
-import {
-  Badge,
-  Button,
-  Card,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  EmptyState,
-  Input,
-  Select,
-  Skeleton,
-} from "@recpm/ui";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge, Button, Card, EmptyState, Input, Select, Skeleton } from "@recpm/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { Building2, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import { z } from "zod";
-import { ClientForm } from "../../components/client-form";
+import { NewClientDialog } from "../../components/new-client-dialog";
 import { PageHeader } from "../../components/page-header";
-import { api, unwrap } from "../../lib/api";
 import { clientsQuery } from "../../lib/clients";
 import { errorMessage } from "../../lib/errors";
 import { meQuery } from "../../lib/queries";
@@ -188,38 +174,12 @@ function Clients() {
           </Button>
         </div>
       )}
-      {creating && <NewClientDialog onClose={() => setCreating(false)} />}
-    </>
-  );
-}
-
-function NewClientDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const create = useMutation({
-    mutationFn: (json: Parameters<typeof api.clients.$post>[0]["json"]) =>
-      unwrap(api.clients.$post({ json })),
-    onSuccess: async (c) => {
-      toast.success(t("clients.created", { name: c.name }));
-      await qc.invalidateQueries({ queryKey: ["clients"] });
-      await navigate({ to: "/clientes/$id", params: { id: c.id } });
-    },
-  });
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent closeLabel={t("common.cancel")} className="max-h-[90dvh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("clients.new")}</DialogTitle>
-        </DialogHeader>
-        <ClientForm
-          submitLabel={t("clients.create")}
-          pending={create.isPending}
-          error={create.error ? errorMessage(t, create.error) : null}
-          onSubmit={(v) => create.mutate(v as never)}
-          onCancel={onClose}
+      {creating && (
+        <NewClientDialog
+          onClose={() => setCreating(false)}
+          onCreated={(c) => navigate({ to: "/clientes/$id", params: { id: c.id } })}
         />
-      </DialogContent>
-    </Dialog>
+      )}
+    </>
   );
 }
