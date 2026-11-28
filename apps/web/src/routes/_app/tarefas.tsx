@@ -15,7 +15,7 @@ import { errorMessage } from "../../lib/errors";
 import { meQuery } from "../../lib/queries";
 import { tasksQuery } from "../../lib/work";
 
-const VIEWS = ["list", "kanban", "compact"] as const;
+const VIEWS = ["kanban", "list", "compact"] as const;
 const QUICK = ["overdue", "due24h", "waitingClient", "archiveRequested", "archived"] as const;
 
 const searchSchema = z.object({
@@ -51,7 +51,7 @@ function Tasks() {
   const { data: me } = useQuery(meQuery);
   const perms = new Set(me?.tenant?.permissions ?? []);
   const lk = useLookups();
-  const view = search.view ?? "list";
+  const view = search.view ?? "kanban";
   const scope = search.scope ?? (perms.has("tasks.readAll") ? "all" : "mine");
   const [q, setQ] = useState(search.q ?? "");
   const [creating, setCreating] = useState(false);
@@ -177,7 +177,7 @@ function Tasks() {
                     "flex items-center gap-1.5 rounded px-2.5 py-1 text-sm",
                     view === v ? "bg-accent font-medium" : "text-muted-foreground",
                   )}
-                  onClick={() => setFilter({ view: v === "list" ? undefined : v })}
+                  onClick={() => setFilter({ view: v === "kanban" ? undefined : v })}
                 >
                   <Icon className="size-4" />
                   <span className="hidden sm:inline">{t(`tasks.views.${v}`)}</span>

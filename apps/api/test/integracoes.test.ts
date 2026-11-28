@@ -153,6 +153,10 @@ describe("API pública com chave", () => {
 
   test("limite de 120 pedidos por minuto por chave", async () => {
     const k = (await admin.post("/api/v1/settings/api-keys", { name: "Limite" })).json.key;
+    // A janela é fixa por minuto: se faltar pouco para virar, espera a próxima
+    // para os 121 pedidos caírem todos na mesma janela.
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await new Promise((r) => setTimeout(r, left + 50));
     let last = 0;
     let retry: string | null = null;
     for (let i = 0; i < 121; i++) {
